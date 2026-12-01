@@ -1,56 +1,37 @@
-# D12 — Can Someone Else Run It? Tester report
+# D12 — Can Someone Else Run Your App? Partner's table for PetPro OS
 
-**Project tested:** PetPro OS — https://github.com/tommypalmm/tommycapstone (commit `dbc807f`)
+**App tested:** PetPro OS — https://github.com/tommypalmm/tommycapstone (commit `dbc807f`)
 **Live URL:** https://tommycapstone-livid.vercel.app
-**Tested on:** 2026-12-01, a fresh Linux machine (Node v22.23.5, git 2.43.0, headless Chromium). I had no prior setup and no accounts or keys.
-**Method:** I followed the README step by step exactly as written and wrote down every place I got stuck, guessed, or found something different from what the README said.
+**Tested:** 2026-12-01, fresh clone on a different computer (Linux, Node v22.23.5, git 2.43.0, Chromium). No keys were shared and none were needed.
+**Rule followed:** the README and nothing else, no questions to the author, nothing fixed silently. See the note at the bottom about three places where I looked past the README.
 
-## Verdict
+## Table: every step that didn't work as written
 
-**Yes, someone else can run it.** Every README step worked with no help from the author and no secrets. A booking went all the way through, client to owner. The test suite ran and passed 20 of 21 tests on the first run. The one failure is a flaky cleanup step, not an app bug (details below). The README has a few small inaccuracies and one setup gotcha worth fixing.
+| Step | What the README said | What happened | How it got fixed |
+|---|---|---|---|
+| 2 · Get the code (`npm install`) | `npm install` | Installed in ~10 s, but printed **`1 critical severity vulnerability`** (`next` 16.0.0–16.4.4; `npm audit` lists RCE advisories). It also changed `package-lock.json` (removed `"peer": true` lines), so a fresh clone is "dirty" right after install. | Not fixed. It didn't block running the app. Suggest running `npm audit fix` (upgrades `next`) and committing the lock file. |
+| 3 · Secrets | "`.env.example` lists every variable name with `YOUR_KEY_HERE` as the value." | The file has **no** `YOUR_KEY_HERE` values. It has `APP_URL=http://localhost:3000`, `CRON_SECRET=change-me`, and the rest commented out. The assignment specifically asks for `YOUR_KEY_HERE`. | Not needed locally (no secrets required). Fix `.env.example` so it matches the README and the assignment. |
+| 3 · Secrets (Supabase notes) | "each business's data is kept separate by account whic i thought was confusing but then understood" / "the supabase region has to use us east-2 instead of us-east 1" | These read as personal notes, not instructions. I couldn't tell what I'd be supposed to *do* if I were setting up Supabase. | Not needed locally. Rewrite as steps, e.g. "Create the Supabase project in region **us-east-2**." |
+| 4 · Start it | `DATABASE_URL= APP_URL=http://localhost:3000 npm run dev`, open http://localhost:3000 | ✅ Worked. The home page loaded and `.data/` was created. | — |
+| 4 · Try a booking: "set your hours … in Settings" | "sign up …, set your hours and add a service in Settings, then open your booking link" | The hours already showed 9:00 AM – 5:00 PM, so I clicked **Save hours** and got a green "Hours and scheduling saved." But the yellow box still said **"Set your operating hours"** and there was **no booking link**. The day checkboxes start unticked, and nothing told me so. (screenshot `6-after-save-hours.png`) | Figured it out myself: ticked the day checkboxes (Mon–Sat) and saved again. Then "Your booking page is live." and the link appeared. Suggest: README says "tick the days you're open", and/or the app ticks Mon–Fri by default or errors when no day is ticked. |
+| 4 · Try a booking (rest) | "open your booking link in a private window. Texts … show up on the Texts page." | ✅ Booked "Full groom" for Thu Dec 3, 10:00 AM. Got the confirmation page, and the slot disappeared for the next visitor. It showed on the owner's dashboard and on the Texts page as a simulated SMS. | — |
+| 5 · Run the tests | `npm test`: "about two minutes" | 2 min 13 s. **20 of 21 pass, 1 fails:** *S3 · Given a load/connection failure…* with `ENOTEMPTY: directory not empty, rmdir '/tmp/petpro-chrome-…/Default'`. | Re-ran `tests/s3-owner-dashboard.test.mjs` alone twice and it passed 3/3 both times, so it's **flaky**: it fails while cleaning up Chrome's temp folder, not on the app's behaviour. Not fixed. |
+| 1 · Install first (Chrome) | "Google Chrome, only for one of the tests. Without it, that test is skipped." | It used the Chromium on this machine, which happened to be at `/usr/bin/google-chrome`. On Windows, or with Chrome installed somewhere else, it may skip even though Chrome is installed. | Nothing to fix on this machine. See the note below. |
+| Live URL | https://tommycapstone-livid.vercel.app | ✅ `/`, `/signup` and `/pricing` all load. | — |
 
-## Step by step
+## Where I went past "README only" (so you know what's evidence vs. diagnosis)
+I peeked at code in three places, **after** each problem had already happened. I did this only to give you a useful fix, not to get unstuck:
+- `src/components/HoursFields.tsx`: the day checkboxes are `defaultChecked` only when that day already has saved hours, so on a new account they're all off.
+- `tests/helpers/app.mjs:285`: the flaky failure is `rmSync` on the Chrome profile folder while Chrome's child processes are still writing. A `try/catch`, or closing the browser properly first, would fix it.
+- `tests/helpers/app.mjs:234`: Chrome is only looked for at the macOS app path and `/usr/bin/google-chrome`, or wherever a `CHROME` environment variable points. The README doesn't mention `CHROME`.
 
-| README step | Result | Notes |
-|---|---|---|
-| 1. Install first (Node 22+, git, Chrome) | ✅ | Node 22.23.5 worked fine. |
-| 2. `git clone` + `npm install` | ✅ (~10 s) | Prints `1 critical severity vulnerability` (in `next`, see issue 4). Also rewrites `package-lock.json` slightly (`"peer": true` lines removed, from a different npm version). Harmless. |
-| 3. Secrets | ✅ | None needed locally, as the README says. |
-| 4. `DATABASE_URL= APP_URL=http://localhost:3000 npm run dev` | ✅ | Home page loaded at http://localhost:3000. `.data/` was created as described. |
-| 4. Try a booking (signup → hours + service → booking link in private window) | ✅ after one stumble | See issue 1. After that, the booking was confirmed, the slot vanished for other clients, the owner dashboard showed the appointment, and the simulated confirmation text appeared on the Texts page, all as the README says. |
-| 5. `npm test` | ⚠️ 20/21 pass (2 min 13 s) | Matches the "about two minutes" claim. 1 failure, see issue 2. It passed 2 of 2 times when I re-ran that file alone. |
-| Live URL | ✅ | `/`, `/signup` and `/pricing` all return 200. |
-| Docs links (PRD, decisions 0004, test plan) | ✅ | All the files exist. |
-
-## Issues found (most important first)
-
-1. **Setup gotcha: the operating-hours checkboxes start unticked, and "Save hours" says it saved anyway.**
-   The time fields are pre-filled with 9:00 AM – 5:00 PM, so it looks like the hours are already set. I clicked **Save hours** and got a green "Hours and scheduling saved." But the yellow box still said "Set your operating hours" and the booking link stayed hidden. I only got past it by ticking the day checkboxes. (Screenshot: `screenshots/6-after-save-hours.png`.)
-   *Suggestion:* tick Mon–Fri by default, or show an error when no days are ticked. Also add "tick the days you're open" to README step 4.
-
-2. **`npm test` can fail with `ENOTEMPTY ... rmdir '/tmp/petpro-chrome-…/Default'`** in *S3 · Given a load/connection failure…* (`tests/helpers/app.mjs:285`).
-   This is a race in cleanup: Chrome's child processes are still writing to the profile folder when the test deletes it. The test's assertions themselves passed. It's flaky: the whole run failed once, and re-running that file alone passed 2 of 2 times.
-   *Suggestion:* wrap the `rmSync` in `try/catch`, or wait for the browser to close (`Browser.close` over the DevTools connection) before deleting.
-
-3. **The README says `.env.example` uses `YOUR_KEY_HERE` as the value. It doesn't.** The real file has `CRON_SECRET=change-me`, commented-out keys, and so on. Minor, but a reader who checks will be confused.
-
-4. **`npm audit` reports a critical vulnerability in `next` 16.0.0–16.4.4** (including unauthenticated RCE advisories), and `npm audit fix` is available. Worth upgrading before the live site takes real users.
-
-5. **Small README notes**
-   - The README says the Chrome test is skipped without Chrome, but the test only looks in two places: the macOS app path and `/usr/bin/google-chrome`. On Windows, or with Chromium installed elsewhere, it's skipped even when a browser is installed. You can set the `CHROME` environment variable to point at one, but the README doesn't mention it.
-   - `package.json` has no `"engines": { "node": ">=22" }` field, so a user on an older Node gets no warning.
-   - The Supabase notes ("which i thought was confusing but then understood", "us east-2 instead of us-east 1") read as personal notes. Rewrite them as instructions, e.g. "Create the Supabase project in **us-east-2**."
-   - The "Repo layout" section doesn't mention `CLAUDE.md`, which is in the repo.
-   - "Still to come: automatic CI checks." That's fine, just noting it.
-
-## What worked well
-- Being able to run with no accounts at all (built-in database, simulated texts) is excellent, and the hardest part of these assignments to get right.
-- The **Careful** warning about `DATABASE_URL` pointing at production is exactly the right thing to call out.
-- The tests use a separate throwaway database and are mapped to acceptance criteria in `docs/test-plan.md`.
-- The booking UX is clear: the 24-hour minimum notice was respected, a booked slot disappeared for the next client, and the SMS consent wording was explicit.
+## What your laptop was doing that the README didn't say (my guess, for your "question to answer")
+- Your account already had hours saved, so you never saw unticked checkboxes on a fresh account.
+- Your Mac has Chrome at the standard `/Applications/...` path, which the test looks for.
+- Your npm version writes `"peer": true` to the lock file and the tester's didn't.
 
 ## Screenshots
-- `screenshots/6-after-save-hours.png`: "saved" message alongside the unresolved "Set your operating hours" warning (issue 1)
+- `screenshots/6-after-save-hours.png`: "saved" message while "Set your operating hours" is still showing
 - `screenshots/8-book.png`: public booking page
 - `screenshots/10-confirmed.png`: client confirmation
 - `screenshots/11-texts.png`: owner's Texts page with the simulated confirmation SMS
